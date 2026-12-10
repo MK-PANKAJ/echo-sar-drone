@@ -1,5 +1,3 @@
-version: "3.9"
-
 # ECHO-SAR Docker Compose — Development Environment
 # ===================================================
 # Runs the ECHO-SAR stack locally without Raspberry Pi hardware.

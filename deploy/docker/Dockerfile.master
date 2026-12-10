@@ -52,7 +52,6 @@ WORKDIR /app
 COPY echo-sar-flight /app/echo-sar-flight
 COPY echo-sar-autonomy /app/echo-sar-autonomy
 COPY echo-sar-intelligence /app/echo-sar-intelligence
-COPY configs /app/configs
 
 # Install packages in editable mode
 RUN pip install -e /app/echo-sar-flight && \
