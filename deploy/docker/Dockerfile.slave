@@ -1,0 +1,100 @@
+# ECHO-SAR Slave Pi — Dockerfile
+# =================================
+# Builds the Slave Pi image for local development and CI.
+# Emulates the Slave Pi environment (Intelligence + Autonomy).
+#
+# Build:
+#   docker build -f deploy/docker/Dockerfile.slave -t echo-sar-slave .
+#
+# Base image: Ubuntu 22.04 LTS
+# Key additions vs master: OpenCV, ONNX Runtime, scipy, transformers (optional)
+#
+# LocateAnything-3B notes:
+#   The model is large (~6GB for full precision, ~1.5GB INT8 ONNX).
+#   Mount the model volume or set LOCATE_MODEL_PATH to skip loading.
+#   The system gracefully falls back to YOLOv8-nano if model absent.
+
+FROM ubuntu:22.04 AS base
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+
+# ── System packages ──────────────────────────────────────────────────
+RUN apt-get update -qq && \
+    apt-get install -y --no-install-recommends \
+        python3.11 python3.11-venv python3-pip \
+        build-essential cmake pkg-config \
+        # OpenCV system dependencies
+        libopencv-dev python3-opencv \
+        libgl1-mesa-glx libglib2.0-0 \
+        # Linear algebra
+        libopenblas-dev liblapack-dev libatlas-base-dev \
+        # I2C / SPI simulation tools
+        i2c-tools \
+        # Utilities
+        git curl wget \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── Python venv ───────────────────────────────────────────────────────
+RUN python3.11 -m venv /venv --system-site-packages
+ENV PATH="/venv/bin:$PATH"
+RUN pip install --upgrade pip setuptools wheel
+
+# ── Python dependencies — Intelligence ───────────────────────────────
+FROM base AS deps-intelligence
+
+COPY echo-sar-intelligence/requirements.txt /tmp/req-intel.txt
+RUN pip install -r /tmp/req-intel.txt
+
+# ONNX Runtime (CPU, Pi-compatible)
+RUN pip install "onnxruntime>=1.16.0"
+
+# ── Python dependencies — Autonomy ───────────────────────────────────
+FROM deps-intelligence AS deps-autonomy
+
+COPY echo-sar-autonomy/requirements.txt /tmp/req-auto.txt
+RUN pip install -r /tmp/req-auto.txt
+
+# ── Optional: HuggingFace transformers for LocateAnything-3B ─────────
+# Uncomment to enable full LocateAnything HF backend (adds ~2GB to image)
+# RUN pip install "transformers>=4.40.0" "torch>=2.1.0" "Pillow>=10.0.0" \
+#     "accelerate>=0.26.0"
+
+# ── Application code ──────────────────────────────────────────────────
+FROM deps-autonomy AS app
+
+WORKDIR /app
+
+COPY echo-sar-intelligence /app/echo-sar-intelligence
+COPY echo-sar-autonomy /app/echo-sar-autonomy
+COPY configs /app/configs
+
+# Install packages in editable mode
+RUN pip install -e /app/echo-sar-intelligence && \
+    pip install -e /app/echo-sar-autonomy
+
+# Create directories
+RUN mkdir -p /var/log/echo-sar /app/models
+
+# ── Environment ───────────────────────────────────────────────────────
+ENV PYTHONPATH="/app/echo-sar-intelligence/src:/app/echo-sar-autonomy/src"
+ENV ECHO_SAR_LOG_LEVEL="INFO"
+ENV ECHO_SAR_ENV="docker"
+ENV MASTER_IP="master"
+ENV SLAVE_IP="slave"
+# Override to path where LocateAnything model is mounted
+ENV LOCATE_MODEL_PATH="/app/models/locate_anything_3b"
+ENV LOCATE_ONNX_PATH="/app/models/locate_anything_3b_int8.onnx"
+ENV YOLO_MODEL_PATH="/app/models/survivor_detector.onnx"
+
+# ── Health check ──────────────────────────────────────────────────────
+HEALTHCHECK --interval=15s --timeout=10s --retries=3 \
+    CMD python3 -c "import echo_sar_intelligence; import echo_sar_autonomy; print('ok')" || exit 1
+
+# ── Default command ───────────────────────────────────────────────────
+CMD ["python3", "-m", "echo_sar_autonomy.ros.nodes.autonomy_node"]
+
+LABEL org.opencontainers.image.title="ECHO-SAR Slave Pi"
+LABEL org.opencontainers.image.description="Slave Pi intelligence and autonomy container"
+LABEL org.opencontainers.image.version="0.1.0"

@@ -1,0 +1,51 @@
+# ECHO-SAR Action: Execute Mission
+# ====================================
+# Long-running action for executing a full SAR mission sortie.
+#
+# The client (GCS or operator console) sends a goal, receives periodic
+# feedback during the mission, and gets a final result on completion.
+#
+# Usage:
+#   ros2 action send_goal /execute_mission echo_sar_interfaces/action/ExecuteMission \
+#     "{mission_id: 'SAR_20241010_001', search_latitude: 51.5, search_longitude: -0.1, ...}"
+#
+# The action server runs on the Autonomy node (Slave Pi).
+# Mission abort can be triggered with ros2 action cancel.
+
+# ── Goal ─────────────────────────────────────────────────────────────────────
+string mission_id                     # Unique mission identifier (UUID or human)
+string mission_type                   # SEARCH | TARGETED | PATROL | RTH
+float64 search_latitude               # Centre latitude of search area (decimal degrees)
+float64 search_longitude              # Centre longitude of search area
+float64 search_radius_m               # Circular radius OR half-side of square
+float64 search_altitude_m             # AGL altitude for search (m)
+float64 search_speed_ms               # Cruise speed during search (m/s)
+string search_pattern                 # BOUSTROPHEDON | SPIRAL | EXPANDING_SQUARE
+bool   return_home_on_complete        # RTH automatically when mission ends
+float64 max_mission_time_s            # Abort mission after this many seconds
+float64 min_battery_return_pct        # RTH when battery drops to this level
+---
+# ── Result ───────────────────────────────────────────────────────────────────
+bool    success
+string  terminal_state                # COMPLETE | ABORTED | FAILED | RTH
+string  message
+float64 total_distance_m              # Total distance flown
+float64 total_time_s                  # Total mission duration
+float64 area_searched_m2              # Area covered by search pattern
+int32   survivors_detected            # Number of survivor detections confirmed
+int32   hazards_detected              # Number of hazard events logged
+float64 final_battery_pct            # Battery remaining on mission end
+string  log_path                      # Path to mission data log directory
+---
+# ── Feedback ─────────────────────────────────────────────────────────────────
+string  current_state                 # Current mission state machine state
+float64 elapsed_time_s               # Time since mission start
+float64 battery_remaining_pct        # Current battery percentage
+float64 current_latitude             # Current drone latitude
+float64 current_longitude            # Current drone longitude
+float64 current_altitude_m           # Current altitude AGL
+float64 area_searched_pct            # Percentage of search area covered so far
+int32   waypoints_completed          # How many waypoints navigated
+int32   waypoints_total              # Total waypoints in current plan
+int32   survivors_found              # Running count of detections
+string  latest_event                 # Human-readable description of latest event

@@ -1,0 +1,1 @@
+"""General hazard detection."""

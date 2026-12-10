@@ -1,0 +1,65 @@
+# ECHO-SAR Master Pi — systemd service unit
+# ==========================================
+# Manages the Master Pi flight controller process.
+# Automatically restarts on failure with exponential backoff.
+#
+# Install:
+#   sudo cp deploy/systemd/echo-sar-master.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable echo-sar-master.service
+#   sudo systemctl start echo-sar-master.service
+#
+# View logs:
+#   journalctl -u echo-sar-master -f
+
+[Unit]
+Description=ECHO-SAR Master Pi Flight Controller
+Documentation=https://github.com/echo-sar/echo-sar-flight
+After=network-online.target mavlink-router.service
+Wants=network-online.target
+Requires=mavlink-router.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/echo-sar/echo-sar-flight
+
+# Python virtual environment
+Environment="PYTHONPATH=/home/pi/echo-sar/echo-sar-flight/src"
+Environment="PYTHONUNBUFFERED=1"
+Environment="ECHO_SAR_LOG_LEVEL=INFO"
+Environment="ECHO_SAR_CONFIG=/home/pi/echo-sar/echo-sar-flight/configs/hardware_master.yaml"
+
+ExecStartPre=/bin/mkdir -p /var/log/echo-sar
+ExecStartPre=/bin/chmod 755 /var/log/echo-sar
+ExecStart=/home/pi/echo-sar/.venv/bin/python3 \
+    /home/pi/echo-sar/echo-sar-flight/scripts/start_master.py \
+    --config /home/pi/echo-sar/echo-sar-flight/configs/hardware_master.yaml
+
+ExecStop=/bin/kill -SIGTERM $MAINPID
+
+# Restart policy: ALWAYS restart with 5s delay (safety-critical service)
+Restart=always
+RestartSec=5
+TimeoutStartSec=30
+TimeoutStopSec=15
+
+# Safety: emit RTH via MAVLink if process is killed (best effort)
+# The SlaveWatchdog and Pixhawk failsafe act as backup
+KillSignal=SIGTERM
+SendSIGKILL=yes
+
+# Resource limits
+MemoryMax=512M
+CPUQuota=80%
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=echo-sar-master
+
+[Install]
+WantedBy=multi-user.target

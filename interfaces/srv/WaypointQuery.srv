@@ -1,0 +1,18 @@
+# WaypointQuery service — request a specific waypoint or path from the planner
+#
+# Request
+float64 start_latitude
+float64 start_longitude
+float64 goal_latitude
+float64 goal_longitude
+float64 altitude_m
+bool    use_astar       # True = A* global plan; False = direct
+---
+# Response
+bool    success
+string  message
+int32   waypoint_count
+float64[] latitudes      # Ordered waypoint latitudes
+float64[] longitudes     # Ordered waypoint longitudes
+float64[] altitudes      # Ordered waypoint altitudes
+float64[] speeds_ms      # Speed for each waypoint leg

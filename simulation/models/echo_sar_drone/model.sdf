@@ -1,0 +1,155 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <!--
+    ECHO-SAR Drone Model — Gazebo SDF
+    ===================================
+    Simulated quadrotor for the ECHO-SAR SAR system.
+
+    Sensor suite (matching real hardware):
+      - RPi Camera Module 3 (RGB, nadir)
+      - YDLIDAR X2 (2D LiDAR, 360°)
+      - MLX90640 thermal (not simulated — stub only)
+      - TFmini-S rangefinder (downward)
+      - IMU (via ArduPilot plugin)
+      - GPS (via ArduPilot plugin)
+
+    ArduPilot SITL integration:
+      Use with ardupilot_gazebo plugin for realistic flight dynamics.
+      Connect MAVROS to udp://127.0.0.1:14550 after launch.
+  -->
+  <model name="echo_sar_drone">
+    <pose>0 0 0.2 0 0 0</pose>
+
+    <!-- ── Main Body ──────────────────────────────────────────── -->
+    <link name="base_link">
+      <inertial>
+        <mass>1.5</mass>
+        <inertia>
+          <ixx>0.029125</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.029125</iyy><iyz>0</iyz>
+          <izz>0.055225</izz>
+        </inertia>
+      </inertial>
+
+      <collision name="body_col">
+        <geometry><box><size>0.47 0.47 0.11</size></box></geometry>
+      </collision>
+
+      <visual name="body_vis">
+        <geometry><box><size>0.47 0.47 0.11</size></box></geometry>
+        <material>
+          <ambient>0.1 0.1 0.1 1</ambient>
+          <diffuse>0.15 0.15 0.15 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- ── RGB Camera (nadir, downward-facing) ────────────── -->
+      <sensor name="rgb_camera" type="camera">
+        <pose>0 0 -0.06 0 1.5708 0</pose>
+        <camera>
+          <horizontal_fov>1.2566</horizontal_fov>
+          <image>
+            <width>640</width>
+            <height>480</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip><near>0.05</near><far>100</far></clip>
+        </camera>
+        <always_on>1</always_on>
+        <update_rate>10</update_rate>
+        <visualize>false</visualize>
+        <topic>/camera/image_raw</topic>
+        <gz_frame_id>camera_link</gz_frame_id>
+      </sensor>
+
+      <!-- ── YDLIDAR X2 (2D LiDAR, horizontal) ──────────────── -->
+      <sensor name="ydlidar_x2" type="gpu_lidar">
+        <pose>0 0 0.05 0 0 0</pose>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>360</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.14159</min_angle>
+              <max_angle>3.14159</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>1</samples>
+              <min_angle>0</min_angle>
+              <max_angle>0</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.12</min>
+            <max>8.0</max>
+            <resolution>0.01</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.0</mean>
+            <stddev>0.02</stddev>
+          </noise>
+        </lidar>
+        <always_on>1</always_on>
+        <update_rate>10</update_rate>
+        <topic>/scan</topic>
+        <gz_frame_id>lidar_link</gz_frame_id>
+      </sensor>
+
+      <!-- ── TFmini-S Rangefinder (downward) ─────────────────── -->
+      <sensor name="tfmini_rangefinder" type="gpu_ray">
+        <pose>0 0 -0.08 0 1.5708 0</pose>
+        <ray>
+          <scan>
+            <horizontal><samples>1</samples><resolution>1</resolution>
+              <min_angle>0</min_angle><max_angle>0</max_angle>
+            </horizontal>
+          </scan>
+          <range><min>0.1</min><max>12.0</max><resolution>0.01</resolution></range>
+          <noise><type>gaussian</type><mean>0</mean><stddev>0.01</stddev></noise>
+        </ray>
+        <always_on>1</always_on>
+        <update_rate>20</update_rate>
+        <topic>/rangefinder/range</topic>
+      </sensor>
+
+      <!-- ── IMU ──────────────────────────────────────────────── -->
+      <sensor name="imu" type="imu">
+        <pose>0 0 0 0 0 0</pose>
+        <always_on>1</always_on>
+        <update_rate>200</update_rate>
+        <topic>/mavros/imu/data</topic>
+        <imu>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.017</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.017</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.017</stddev></noise></z>
+          </linear_acceleration>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.0002</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.0002</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.0002</stddev></noise></z>
+          </angular_velocity>
+        </imu>
+      </sensor>
+    </link>
+
+    <!-- ── ArduPilot SITL Plugin ──────────────────────────────── -->
+    <plugin filename="ArduPilotPlugin" name="ardupilot_plugin">
+      <fdm_addr>127.0.0.1</fdm_addr>
+      <fdm_port_in>9002</fdm_port_in>
+      <fdm_port_out>9003</fdm_port_out>
+      <modelXYZToAirplaneXForwardZDown>0 0 0 3.141593 0 0</modelXYZToAirplaneXForwardZDown>
+      <gazeboXYZToNED>0 0 0 3.141593 0 1.5708</gazeboXYZToNED>
+      <imuName>imu</imuName>
+      <connectionTimeoutMaxCount>5</connectionTimeoutMaxCount>
+      <control channel="1">
+        <type>VELOCITY</type>
+        <jointName>rotor_0_joint</jointName>
+        <multiplier>838</multiplier>
+        <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
+      </control>
+    </plugin>
+
+  </model>
+</sdf>

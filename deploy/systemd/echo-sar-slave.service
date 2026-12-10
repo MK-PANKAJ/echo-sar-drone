@@ -1,0 +1,56 @@
+# ECHO-SAR Slave Pi — systemd service unit
+# ==========================================
+# Manages the Slave Pi perception and planning process.
+# If this process fails, the Master Pi watchdog will detect
+# the heartbeat loss within 10 seconds and trigger RTH.
+#
+# Install:
+#   sudo cp deploy/systemd/echo-sar-slave.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable echo-sar-slave.service
+#   sudo systemctl start echo-sar-slave.service
+
+[Unit]
+Description=ECHO-SAR Slave Pi Perception and Planning Node
+Documentation=https://github.com/echo-sar/echo-sar-autonomy
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/echo-sar/echo-sar-autonomy
+
+Environment="PYTHONPATH=/home/pi/echo-sar/echo-sar-autonomy/src:/home/pi/echo-sar/echo-sar-intelligence/src"
+Environment="PYTHONUNBUFFERED=1"
+Environment="ECHO_SAR_LOG_LEVEL=INFO"
+Environment="ECHO_SAR_CONFIG=/home/pi/echo-sar/echo-sar-autonomy/configs/hardware_slave.yaml"
+
+ExecStartPre=/bin/mkdir -p /var/log/echo-sar
+ExecStartPre=/bin/chmod 755 /var/log/echo-sar
+ExecStart=/home/pi/echo-sar/.venv/bin/python3 \
+    /home/pi/echo-sar/echo-sar-autonomy/scripts/start_slave.py \
+    --config /home/pi/echo-sar/echo-sar-autonomy/configs/hardware_slave.yaml
+
+ExecStop=/bin/kill -SIGTERM $MAINPID
+
+# Restart: If Slave crashes, it restarts and re-sends heartbeat.
+# During the restart window (<10s), Master detects no heartbeat → RTH.
+# After restart, Master accepts incoming heartbeat and resumes normal ops.
+Restart=always
+RestartSec=3
+TimeoutStartSec=60
+TimeoutStopSec=10
+
+MemoryMax=1G
+CPUQuota=90%
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=echo-sar-slave
+
+[Install]
+WantedBy=multi-user.target

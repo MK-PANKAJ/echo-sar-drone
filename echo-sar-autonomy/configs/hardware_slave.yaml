@@ -1,0 +1,104 @@
+# ECHO-SAR Slave Pi Hardware Configuration
+# Role: Compute-intensive — AI/perception, mapping, planning, navigation
+# IP:   192.168.10.2
+
+companion:
+  role: slave
+  master_ip: "192.168.10.1"
+  slave_ip: "192.168.10.2"
+  nav_command_port: 5550
+  telemetry_subscribe_port: 5551
+
+  # Slave heartbeat publication to Master
+  heartbeat_interval_s: 1.0
+
+  # If Master heartbeat lost, stop publishing nav commands
+  master_heartbeat_timeout_s: 15.0
+
+hardware:
+  # RGB Camera (Raspberry Pi Camera Module 3)
+  rgb_camera_device: 0            # /dev/video0 or CSI index
+  rgb_resolution: [1920, 1080]
+  rgb_framerate: 30
+
+  # MLX90640 Thermal Sensor (I2C)
+  thermal_i2c_bus: 1
+  thermal_i2c_address: 0x33      # Default MLX90640 address
+
+  # YDLIDAR X2 (USB/UART)
+  lidar_device: "/dev/ttyUSB0"
+  lidar_baud: 115200
+
+  # C4001 Radar
+  radar_device: "/dev/ttyUSB1"
+  radar_baud: 256000
+
+  # NEO-M8N GPS (secondary reference — primary GPS is on Pixhawk side)
+  gps_device: "/dev/ttyUSB2"
+  gps_baud: 9600
+
+perception:
+  # RGB detection model
+  rgb_model_path: "models/survivor_detector.onnx"
+  rgb_input_size: [640, 640]
+  rgb_confidence_threshold: 0.35
+  rgb_nms_iou_threshold: 0.45
+
+  # Thermal processing
+  thermal_background_window_frames: 30
+  thermal_min_delta_celsius: 3.0
+  thermal_min_cluster_pixels: 2
+  thermal_min_spatial_persistence_frames: 3
+  thermal_min_temporal_persistence_s: 1.0
+  thermal_anomaly_score_threshold: 0.3
+
+camera:
+  # Camera intrinsics — MUST be obtained from calibration
+  # These are placeholder values — calibrate before flight
+  fx: 1000.0
+  fy: 1000.0
+  cx: 960.0
+  cy: 540.0
+  k1: 0.0
+  k2: 0.0
+  p1: 0.0
+  p2: 0.0
+  width: 1920
+  height: 1080
+
+  # Camera-to-body extrinsic transform (4x4 homogeneous matrix)
+  # Set to identity for nadir-pointing camera during initial testing
+  camera_to_body_transform: "identity"
+
+costmap:
+  resolution_m: 1.0
+  width_cells: 500
+  height_cells: 500
+
+  weight_obstacle: 10.0
+  weight_flood: 3.0
+  weight_terrain: 2.0
+  weight_hazard: 5.0
+  weight_communication: 1.0
+  weight_battery: 2.0
+  weight_uncertainty: 0.5
+  weight_survivor: 8.0
+  weight_search_priority: 3.0
+
+  obstacle_impassable_threshold: 0.8
+  obstacle_inflation_radius_m: 1.5
+  hazard_inflation_radius_m: 3.0
+
+mission:
+  # Search pattern
+  default_search_altitude_m: 30.0
+  default_search_speed_ms: 3.0
+  camera_overlap_pct: 30.0
+
+  # Investigation
+  investigation_confidence_threshold: 0.45
+  investigation_altitude_m: 15.0
+  investigation_speed_ms: 1.5
+
+  # Survivor investigation loop
+  reobservation_count: 3

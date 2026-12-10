@@ -1,0 +1,36 @@
+# ECHO-SAR Intelligence — Python Dependencies
+# ============================================
+# Install on Slave Pi with:
+#   pip install -r requirements.txt
+#
+# Hardware-specific packages are marked [HW] — only install on Pi hardware.
+# Simulation-only packages are marked [SIM].
+
+# ── Core Scientific ──────────────────────────────────────────────────
+numpy>=1.24.0
+scipy>=1.11.0
+
+# ── Computer Vision ──────────────────────────────────────────────────
+opencv-python-headless>=4.8.0   # Use headless on Pi (no Qt/GTK GUI)
+Pillow>=10.0.0
+
+# ── Deep Learning Inference (Edge/ONNX) ──────────────────────────────
+onnxruntime>=1.16.0             # CPU inference on Pi 4
+
+# ── Hardware Drivers ─────────────────────────────────────────────────
+pyserial>=3.5                   # [HW] UART for NEO-M8N, TFmini-S, C4001
+smbus2>=0.4.2                   # [HW] I2C for MLX90640
+adafruit-circuitpython-mlx90640>=1.2.0  # [HW] MLX90640 thermal camera
+# pmw3901>=0.0.2               # [HW] PMW3901 optical flow — install from git
+
+# ── Messaging (Inter-Pi) ─────────────────────────────────────────────
+pyzmq>=25.0.0                   # ZeroMQ for Slave ↔ Master Pi
+
+# ── Utilities ────────────────────────────────────────────────────────
+PyYAML>=6.0
+python-dateutil>=2.8.2
+
+# ── Testing ──────────────────────────────────────────────────────────
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-timeout>=2.1.0

@@ -1,0 +1,100 @@
+# ECHO-SAR Master Pi Hardware Configuration
+# ==========================================
+# Role: Flight-critical — MAVLink, failsafes, RTH, inter-Pi bridge
+# IP:   192.168.10.1
+#
+# Flight Controller: Prometheus-FC (DevEBox STM32H743VIT6 V3.0)
+#   Running: ArduCopter V4.8.0-dev, Board ID 7121
+#   Sensors: Dual BMI160 IMU (SPI1+SPI4), Dual BMP280 Baro (SPI1+SPI4)
+#            Dual HMC5883L Compass (I2C1+I2C2), Dual u-blox M8N GPS
+#   Connection to Pi: SERIAL2 (USART2, PD5/PD6) → Pi UART
+#                     Protocol: MAVLink2, Baud: 115200
+#   NOTE: STM32 is 3.3V logic — use level shifter if Pi UART is 5V!
+#
+# Prometheus-FC serial port assignment (from hwdef.dat):
+#   SERIAL0 = USB-C OTG  → MAVLink2 (for GCS/Mission Planner)
+#   SERIAL1 = USART1     → GPS #1 (u-blox M8N)
+#   SERIAL2 = USART2     → COMPANION COMPUTER (this Pi) ← we use this
+#   SERIAL3 = USART3     → Telemetry / LoRa radio
+#   SERIAL4 = UART4      → RC Receiver (ELRS/CRSF)
+#   SERIAL5 = USART6     → GPS #2 (u-blox M8N, redundant)
+
+companion:
+  role: master
+  master_ip: "192.168.10.1"
+  slave_ip: "192.168.10.2"
+  nav_command_port: 5550
+  telemetry_publish_port: 5551
+
+  # Slave Pi watchdog thresholds
+  slave_heartbeat_warn_s: 5.0
+  slave_heartbeat_timeout_s: 10.0
+
+  # Heartbeat / telemetry rates
+  heartbeat_interval_s: 1.0
+  telemetry_publish_rate_hz: 10
+
+mavlink:
+  # Prometheus-FC companion port: SERIAL2 (USART2, PD5→Pi-RX / PD6→Pi-TX)
+  # Pi UART pin: GPIO14 (TXD) / GPIO15 (RXD) = /dev/ttyAMA0 or /dev/serial0
+  # Baud: 115200 (set via SERIAL2_BAUD=115 param in ArduCopter)
+  # Protocol: MAVLink2 (SERIAL2_PROTOCOL=2)
+  # IMPORTANT: Use 3.3V level shifter between STM32 USART2 and Pi UART
+  connection_string: "/dev/serial0,115200"
+
+  # For SITL / development simulation:
+  # connection_string: "udp:0.0.0.0:14550"
+
+  source_system: 1
+  source_component: 1
+  heartbeat_timeout_s: 3.0
+  telemetry_rate_hz: 10
+
+  # ArduCopter specific — Prometheus-FC uses ArduCopter not PX4
+  # Flight modes used in ECHO-SAR missions:
+  #   Mode 0  = STABILIZE
+  #   Mode 2  = ALT_HOLD
+  #   Mode 3  = AUTO (waypoint missions)
+  #   Mode 5  = LOITER (position hold)
+  #   Mode 6  = RTL (Return to Launch)
+  #   Mode 9  = LAND
+  #   Mode 19 = BRAKE
+  #   Mode 27 = SMART_RTL
+  ardupilot_mode_rtl: 6      # RTL
+  ardupilot_mode_loiter: 5   # LOITER (hover in place)
+  ardupilot_mode_land: 9     # LAND
+
+safety:
+  max_horizontal_speed_ms: 5.0
+  max_vertical_speed_ms: 2.0
+  max_descent_speed_ms: 1.5
+  min_altitude_m: 2.0
+  max_altitude_m: 120.0
+  geofence_radius_m: 500.0
+
+  # Battery thresholds — cross-check against ArduCopter BATT_LOW_VOLT param
+  battery_return_threshold_pct: 30.0
+  battery_critical_threshold_pct: 15.0
+  battery_emergency_threshold_pct: 8.0
+
+  min_estimator_confidence: 0.4
+  continue_on_comms_loss: true
+  min_obstacle_clearance_m: 2.0
+
+hardware:
+  # Prometheus-FC → Pi connection
+  fc_uart_device: "/dev/serial0"     # Pi hardware UART (GPIO14/15)
+  fc_uart_baud: 115200               # Matches SERIAL2_BAUD=115 in ArduCopter params
+  fc_protocol: "mavlink2"
+
+  # NEO-M8N backup GPS on Master Pi (Pi reads it independently of FC GPS)
+  gps_device: "/dev/ttyUSB0"
+  gps_baud: 9600
+
+  # 4G modem (A7600C1) for long-range telemetry fallback
+  enable_4g_modem: true
+  modem_device: "/dev/ttyUSB1"
+
+  # Prometheus-FC Board ID for verification
+  expected_board_id: 7121
+  expected_firmware: "ArduCopter"

@@ -1,0 +1,13 @@
+# MissionCommand service — sent from GCS or operator to start/stop mission
+#
+# Request
+string command         # START | STOP | ABORT | PAUSE | RESUME | RTH
+string reason          # Human-readable reason (optional, for logging)
+float64 target_latitude   # Used with START to set search area centre
+float64 target_longitude
+float64 search_radius_m
+---
+# Response
+bool success
+string message         # Human-readable result
+string new_state       # Mission state after command (e.g. "SEARCH", "ABORTED")

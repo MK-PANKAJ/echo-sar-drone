@@ -1,0 +1,84 @@
+# ECHO-SAR Master Pi — Dockerfile
+# ================================
+# Builds the Master Pi image for local development and CI.
+# In production, code runs directly on Raspberry Pi OS.
+# This image emulates the Master Pi environment on x86-64.
+#
+# Build:
+#   docker build -f deploy/docker/Dockerfile.master -t echo-sar-master .
+#
+# Base image: Ubuntu 22.04 LTS (matches Raspberry Pi OS Bookworm base libs)
+# Python: 3.11 (matches production Pi)
+# Key packages: pymavlink, pyzmq, pyserial, numpy
+
+FROM ubuntu:22.04 AS base
+
+# Prevent interactive prompts during package install
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+
+# ── System packages ──────────────────────────────────────────────────
+RUN apt-get update -qq && \
+    apt-get install -y --no-install-recommends \
+        python3.11 python3.11-venv python3-pip \
+        build-essential \
+        libssl-dev libffi-dev \
+        libopenblas-dev \
+        git curl \
+        # Serial port simulation
+        socat \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── Python virtual environment ────────────────────────────────────────
+RUN python3.11 -m venv /venv
+ENV PATH="/venv/bin:$PATH"
+RUN pip install --upgrade pip setuptools wheel
+
+# ── Python dependencies (Flight / Master) ────────────────────────────
+FROM base AS deps
+
+COPY echo-sar-flight/requirements.txt /tmp/requirements-flight.txt
+RUN pip install -r /tmp/requirements-flight.txt
+
+# pymavlink uses MAVLink 2.0 — ensure latest
+RUN pip install "pymavlink>=2.4.37" "pyzmq>=25.0.0" "numpy>=1.24.0"
+
+# ── Application code ─────────────────────────────────────────────────
+FROM deps AS app
+
+WORKDIR /app
+
+COPY echo-sar-flight /app/echo-sar-flight
+COPY echo-sar-autonomy /app/echo-sar-autonomy
+COPY echo-sar-intelligence /app/echo-sar-intelligence
+COPY configs /app/configs
+
+# Install packages in editable mode
+RUN pip install -e /app/echo-sar-flight && \
+    pip install -e /app/echo-sar-autonomy && \
+    pip install -e /app/echo-sar-intelligence
+
+# ── Runtime environment ───────────────────────────────────────────────
+ENV PYTHONPATH="/app/echo-sar-flight/src:/app/echo-sar-autonomy/src:/app/echo-sar-intelligence/src"
+ENV ECHO_SAR_LOG_LEVEL="INFO"
+ENV ECHO_SAR_ENV="docker"
+ENV MAVLINK_CONNECTION="udp:sitl:14550"
+ENV SLAVE_IP="slave"
+ENV MASTER_IP="master"
+
+# Create log directory
+RUN mkdir -p /var/log/echo-sar
+
+# ── Health check ──────────────────────────────────────────────────────
+HEALTHCHECK --interval=15s --timeout=5s --retries=3 \
+    CMD python3 -c "import echo_sar_flight; print('ok')" || exit 1
+
+# ── Default command ───────────────────────────────────────────────────
+CMD ["python3", "/app/echo-sar-flight/scripts/start_master.py", \
+     "--connection-string", "udp:sitl:14550", \
+     "--slave-ip", "slave"]
+
+LABEL org.opencontainers.image.title="ECHO-SAR Master Pi"
+LABEL org.opencontainers.image.description="Master Pi flight controller container"
+LABEL org.opencontainers.image.version="0.1.0"

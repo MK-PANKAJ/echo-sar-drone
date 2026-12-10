@@ -1,0 +1,167 @@
+version: "3.9"
+
+# ECHO-SAR Docker Compose — Development Environment
+# ===================================================
+# Runs the ECHO-SAR stack locally without Raspberry Pi hardware.
+# Uses ArduPilot SITL (Software-In-The-Loop) for simulated MAVLink.
+#
+# Usage:
+#   docker compose up                    # Start all services
+#   docker compose up intelligence       # Start only Intelligence
+#   docker compose down                  # Stop all services
+#
+# Prerequisites:
+#   - Docker Desktop ≥ 24.0
+#   - docker compose plugin ≥ 2.17
+#   - At least 4GB RAM, 4 CPU cores
+#
+# Ports exposed:
+#   14550   → SITL MAVLink UDP (for QGroundControl)
+#   14556   → GCS telemetry
+#   5550    → ZeroMQ nav commands (Master)
+#   5551    → ZeroMQ telemetry (Master)
+#   5552    → ZeroMQ nav commands (Slave)
+#   5553    → ZeroMQ telemetry (Slave)
+
+networks:
+  echo_sar_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  mission_logs:
+  model_weights:
+
+services:
+
+  # ── ArduPilot SITL ─────────────────────────────────────────────────
+  sitl:
+    image: ardupilot/ardupilot-dev-base:latest
+    container_name: echo_sar_sitl
+    command: >
+      sim_vehicle.py
+        -v ArduCopter
+        --frame=quad
+        --map
+        --console
+        --out udp:0.0.0.0:14550
+        --out udp:master:14550
+        --speedup=1
+    ports:
+      - "14550:14550/udp"
+      - "14551:14551/udp"
+    networks:
+      echo_sar_net:
+        ipv4_address: 172.28.0.10
+    restart: unless-stopped
+
+  # ── Master Pi (Flight controller) ──────────────────────────────────
+  master:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.master
+    container_name: echo_sar_master
+    environment:
+      - ECHO_SAR_LOG_LEVEL=INFO
+      - PYTHONPATH=/app/echo-sar-flight/src:/app/echo-sar-autonomy/src:/app/echo-sar-intelligence/src
+      - MAVLINK_CONNECTION=udp:sitl:14550
+      - SLAVE_IP=slave
+      - MASTER_IP=master
+    depends_on:
+      - sitl
+    networks:
+      echo_sar_net:
+        ipv4_address: 172.28.0.11
+    volumes:
+      - ./echo-sar-flight:/app/echo-sar-flight:ro
+      - ./echo-sar-autonomy:/app/echo-sar-autonomy:ro
+      - ./echo-sar-intelligence:/app/echo-sar-intelligence:ro
+      - mission_logs:/var/log/echo-sar
+    ports:
+      - "5550:5550"
+      - "5551:5551"
+    command: >
+      python3 /app/echo-sar-flight/scripts/start_master.py
+        --connection-string udp:sitl:14550
+        --slave-ip slave
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; s=socket.socket(); s.connect(('localhost', 5550)); s.close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ── Slave Pi (Intelligence + Autonomy) ─────────────────────────────
+  slave:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.slave
+    container_name: echo_sar_slave
+    environment:
+      - ECHO_SAR_LOG_LEVEL=INFO
+      - PYTHONPATH=/app/echo-sar-intelligence/src:/app/echo-sar-autonomy/src
+      - MASTER_IP=master
+      - SLAVE_IP=slave
+    depends_on:
+      - master
+    networks:
+      echo_sar_net:
+        ipv4_address: 172.28.0.12
+    volumes:
+      - ./echo-sar-intelligence:/app/echo-sar-intelligence:ro
+      - ./echo-sar-autonomy:/app/echo-sar-autonomy:ro
+      - mission_logs:/var/log/echo-sar
+      - model_weights:/app/models
+    ports:
+      - "5552:5552"
+      - "5553:5553"
+    command: >
+      python3 /app/echo-sar-autonomy/scripts/start_slave.py
+        --master-ip master
+    restart: unless-stopped
+
+  # ── GCS (Ground Control Station — QGroundControl lite via MAVLink) ──
+  gcs_bridge:
+    image: python:3.11-slim
+    container_name: echo_sar_gcs
+    networks:
+      echo_sar_net:
+        ipv4_address: 172.28.0.20
+    ports:
+      - "14556:14556/udp"
+    command: >
+      python3 -c "
+      import socket, time
+      s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+      s.bind(('0.0.0.0', 14556))
+      s.settimeout(1.0)
+      print('GCS bridge listening on :14556')
+      while True:
+          try:
+              data, addr = s.recvfrom(4096)
+              print(f'GCS RX from {addr}: {len(data)} bytes')
+          except socket.timeout:
+              pass
+      "
+    restart: unless-stopped
+
+  # ── Test runner ────────────────────────────────────────────────────
+  tests:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.slave
+    container_name: echo_sar_tests
+    environment:
+      - PYTHONPATH=/app/echo-sar-intelligence/src:/app/echo-sar-autonomy/src:/app/echo-sar-flight/src
+    volumes:
+      - .:/app:ro
+    command: >
+      pytest /app
+        -m "not hardware and not simulation and not ros2"
+        --tb=short -q --timeout=30
+    profiles:
+      - test
+    networks:
+      - echo_sar_net

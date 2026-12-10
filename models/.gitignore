@@ -1,0 +1,34 @@
+# models/ — ECHO-SAR model weights directory
+# ===========================================
+# Large model files are NOT committed to Git.
+# Use: python3 scripts/download_model.py  to fetch weights.
+#
+# Directory structure after downloading:
+#   models/
+#   ├── locate_anything_3b/          ← LocateAnything HuggingFace model
+#   │   ├── config.json
+#   │   ├── tokenizer.json
+#   │   └── model.safetensors (or shards)
+#   ├── locate_anything_3b_int8.onnx ← INT8 quantised ONNX export
+#   ├── survivor_detector.onnx       ← YOLOv8-nano fallback
+#   └── mobilenet_ssd_v2.onnx        ← MobileNet-SSD fallback
+
+# Ignore all model weight files
+*.onnx
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.gguf
+*.ggml
+*.tflite
+*.pb
+
+# Ignore model directories
+locate_anything_3b/
+locate_anything_3b_int8/
+yolov8*/
+
+# But track this .gitignore and a placeholder README
+!.gitignore
+!README.md

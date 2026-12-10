@@ -1,0 +1,15 @@
+{
+  "include": [
+    "echo-sar-autonomy/src",
+    "echo-sar-flight/src",
+    "echo-sar-intelligence/src",
+    "simulation"
+  ],
+  "extraPaths": [
+    "echo-sar-autonomy/src",
+    "echo-sar-flight/src",
+    "echo-sar-intelligence/src"
+  ],
+  "reportMissingImports": "none",
+  "reportMissingModuleSource": "none"
+}

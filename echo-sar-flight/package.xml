@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>echo_sar_flight</name>
+  <version>0.1.0</version>
+  <description>
+    ECHO-SAR Flight: Master Pi flight controller connecting the
+    Pixhawk flight controller to the dual-Pi autonomy system.
+
+    Includes:
+    - MAVLink connection management
+    - High-level flight commands (arm, takeoff, land, RTH, waypoint, velocity)
+    - 10-layer safety command validator
+    - Slave Pi watchdog (auto-RTH on heartbeat loss)
+    - Inter-Pi ZeroMQ communication bridge
+    - System health monitor (9 critical subsystems)
+    - TFmini-S rangefinder driver
+    - PMW3901 optical flow driver
+    - ROS 2 flight node
+  </description>
+
+  <maintainer email="echo-sar@example.com">ECHO-SAR Team</maintainer>
+  <license>MIT</license>
+  <url type="repository">https://github.com/echo-sar/echo-sar-flight</url>
+
+  <author email="echo-sar@example.com">ECHO-SAR Team</author>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <depend>rclpy</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>mavros_msgs</depend>
+
+  <depend>echo_sar_interfaces</depend>
+  <depend>echo_sar_autonomy</depend>
+
+  <test_depend>ament_copyright</test_depend>
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

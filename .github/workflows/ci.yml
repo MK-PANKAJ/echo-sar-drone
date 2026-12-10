@@ -1,0 +1,193 @@
+name: ECHO-SAR CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────────────
+  # Code Quality
+  # ──────────────────────────────────────────────────────────────────────────
+  lint:
+    name: Lint & Format Check
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install lint tools
+        run: pip install ruff mypy
+
+      - name: Ruff lint
+        run: ruff check echo-sar-intelligence/src echo-sar-autonomy/src echo-sar-flight/src
+
+      - name: Ruff format check
+        run: ruff format --check echo-sar-intelligence/src echo-sar-autonomy/src echo-sar-flight/src
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Unit Tests — Intelligence
+  # ──────────────────────────────────────────────────────────────────────────
+  test-intelligence:
+    name: Test — echo-sar-intelligence
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install numpy scipy opencv-python-headless onnxruntime Pillow PyYAML
+          pip install pytest pytest-cov pytest-timeout
+
+      - name: Set PYTHONPATH
+        run: echo "PYTHONPATH=${{ github.workspace }}/echo-sar-intelligence/src:${{ github.workspace }}/echo-sar-autonomy/src:${{ github.workspace }}/echo-sar-flight/src" >> $GITHUB_ENV
+
+      - name: Run intelligence tests
+        run: |
+          pytest echo-sar-intelligence/tests/ \
+            -m "not hardware and not simulation and not ros2" \
+            --tb=short -q \
+            --cov=echo_sar_intelligence \
+            --cov-report=xml:coverage-intelligence.xml
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: coverage-intelligence.xml
+          flags: intelligence
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Unit Tests — Autonomy
+  # ──────────────────────────────────────────────────────────────────────────
+  test-autonomy:
+    name: Test — echo-sar-autonomy
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install numpy scipy pyzmq PyYAML
+          pip install pytest pytest-cov pytest-timeout
+
+      - name: Set PYTHONPATH
+        run: echo "PYTHONPATH=${{ github.workspace }}/echo-sar-intelligence/src:${{ github.workspace }}/echo-sar-autonomy/src:${{ github.workspace }}/echo-sar-flight/src" >> $GITHUB_ENV
+
+      - name: Run autonomy tests
+        run: |
+          pytest echo-sar-autonomy/tests/ \
+            -m "not hardware and not simulation and not ros2" \
+            --tb=short -q \
+            --cov=echo_sar_autonomy \
+            --cov-report=xml:coverage-autonomy.xml
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: coverage-autonomy.xml
+          flags: autonomy
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Unit Tests — Flight
+  # ──────────────────────────────────────────────────────────────────────────
+  test-flight:
+    name: Test — echo-sar-flight
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install numpy pyzmq PyYAML
+          pip install pytest pytest-cov pytest-timeout
+
+      - name: Set PYTHONPATH
+        run: echo "PYTHONPATH=${{ github.workspace }}/echo-sar-intelligence/src:${{ github.workspace }}/echo-sar-autonomy/src:${{ github.workspace }}/echo-sar-flight/src" >> $GITHUB_ENV
+
+      - name: Run flight tests
+        run: |
+          pytest echo-sar-flight/tests/ \
+            -m "not hardware and not simulation and not ros2" \
+            --tb=short -q \
+            --cov=echo_sar_flight \
+            --cov-report=xml:coverage-flight.xml
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: coverage-flight.xml
+          flags: flight
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Integration Tests
+  # ──────────────────────────────────────────────────────────────────────────
+  test-integration:
+    name: Integration Tests
+    runs-on: ubuntu-22.04
+    needs: [test-intelligence, test-autonomy, test-flight]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install all dependencies
+        run: |
+          pip install --upgrade pip
+          pip install numpy scipy opencv-python-headless onnxruntime
+          pip install pyzmq PyYAML
+          pip install pytest pytest-cov pytest-timeout
+
+      - name: Set PYTHONPATH
+        run: echo "PYTHONPATH=${{ github.workspace }}/echo-sar-intelligence/src:${{ github.workspace }}/echo-sar-autonomy/src:${{ github.workspace }}/echo-sar-flight/src" >> $GITHUB_ENV
+
+      - name: Run integration tests
+        run: |
+          pytest tests/test_integration.py \
+            -m "not hardware and not simulation and not ros2" \
+            -v --tb=short --timeout=60
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Security scan
+  # ──────────────────────────────────────────────────────────────────────────
+  security:
+    name: Security Scan
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install bandit
+        run: pip install bandit
+      - name: Run bandit
+        run: bandit -r echo-sar-intelligence/src echo-sar-autonomy/src echo-sar-flight/src -ll

@@ -1,0 +1,9 @@
+# Pyrefly / Pyright configuration for ECHO-SAR Monorepo
+search-paths = [
+    "echo-sar-autonomy/src",
+    "echo-sar-flight/src",
+    "echo-sar-intelligence/src",
+]
+
+[site-packages]
+use-site-packages = true

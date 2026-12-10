@@ -1,0 +1,23 @@
+# ECHO-SAR Autonomy — Python Dependencies
+# =========================================
+# Install on Slave Pi with:
+#   pip install -r requirements.txt
+
+# ── Core Scientific ──────────────────────────────────────────────────
+numpy>=1.24.0
+scipy>=1.11.0
+
+# ── Messaging (Inter-Pi) ─────────────────────────────────────────────
+pyzmq>=25.0.0                   # ZeroMQ for Slave ↔ Master Pi
+
+# ── Networking / GCS ─────────────────────────────────────────────────
+# (uses stdlib socket — no extra deps required)
+
+# ── Utilities ────────────────────────────────────────────────────────
+PyYAML>=6.0
+python-dateutil>=2.8.2
+
+# ── Testing ──────────────────────────────────────────────────────────
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-timeout>=2.1.0
